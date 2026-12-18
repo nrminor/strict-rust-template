@@ -135,7 +135,8 @@ async fn reviews_itself_with_real_rules_and_bounded_parallelism() -> Result<()> 
     ensure!(preview.contains("tools/traits-rs-experimental/src/lib.rs"));
     ensure!(!preview.contains("fn run()"));
     let outcome = plan.review(&model).await?;
-    ensure!(matches!(outcome, Outcome::Reviewed { files: 2, findings } if findings.is_empty()));
+    let clean = matches!(outcome, Outcome::Reviewed { files: 2, findings } if findings.is_empty());
+    ensure!(clean, "expected two reviewed files and no findings");
     let peak = model.peak.load(Ordering::SeqCst);
     ensure!(peak == 4);
 
@@ -206,7 +207,8 @@ async fn pinned_review_uses_commit_blobs_and_preserves_markdown_context() -> Res
     let requests = model.finish()?;
     ensure!(requests.len() == 1);
     let request = requests.first().context("expected pinned file")?;
-    ensure!(request.pointer("/state/source/text").context("source")? == "committed");
+    let source = request.pointer("/state/source/text").context("source")?;
+    ensure!(source == "committed");
 
     let prompt = request
         .pointer("/questions/rust-example/instructions")
@@ -233,7 +235,8 @@ async fn review_uses_the_snapshot_even_if_files_change_after_preflight() -> Resu
     plan.review(&model).await?;
     let requests = model.finish()?;
     let selected = requests.first().context("expected working copy")?;
-    ensure!(selected.pointer("/state/source/text").context("source")? == "original snapshot");
+    let source = selected.pointer("/state/source/text").context("source")?;
+    ensure!(source == "original snapshot");
 
     Ok(())
 }
@@ -246,13 +249,15 @@ async fn review_rejects_links_in_the_worktree_and_in_pinned_blobs() -> Result<()
     let base = fixture::git(root, &["rev-parse", "HEAD"])?;
     std::os::unix::fs::symlink(root.join(RULE), root.join(SOURCE))
         .with_context(|| format!("linking {SOURCE} to {RULE}"))?;
-    ensure!(Plan::load(root, &[]).await.is_err());
+    let working = Plan::load(root, &[]).await;
+    ensure!(working.is_err());
 
     fixture::git(root, &["add", SOURCE])?;
     fixture::git(root, &["commit", "-qm", "link"])?;
     let head = fixture::git(root, &["rev-parse", "HEAD"])?;
     let args = ["--base".into(), base, "--commit".into(), head];
-    ensure!(Plan::load(root, &args).await.is_err());
+    let pinned = Plan::load(root, &args).await;
+    ensure!(pinned.is_err());
 
     Ok(())
 }
@@ -264,7 +269,8 @@ async fn coverage_exceptions_and_size_fail_before_a_plan_can_run() -> Result<()>
     fixture::write(root, SOURCE, "ok")?;
     let other = "test/sample.ts";
     fixture::write(root, other, "no TS traits")?;
-    ensure!(Plan::load(root, &[]).await.is_err());
+    let uncovered = Plan::load(root, &[]).await;
+    ensure!(uncovered.is_err());
     fs::remove_file(root.join(other)).with_context(|| format!("removing {other}"))?;
 
     for bad in [
@@ -272,7 +278,8 @@ async fn coverage_exceptions_and_size_fail_before_a_plan_can_run() -> Result<()>
         &"é".repeat(12_000),
     ] {
         fixture::write(root, "crates/sample/src/z.rs", bad)?;
-        ensure!(Plan::load(root, &[]).await.is_err());
+        let plan = Plan::load(root, &[]).await;
+        ensure!(plan.is_err());
     }
 
     Ok(())
@@ -284,7 +291,8 @@ async fn rejects_malformed_catalogs_and_moving_revisions() -> Result<()> {
     let root = repo.path();
     fixture::write(root, SOURCE, "fn f() {}")?;
     let args = ["--base", "main", "--commit", "HEAD"].map(String::from);
-    ensure!(Plan::load(root, &args).await.is_err());
+    let moving = Plan::load(root, &args).await;
+    ensure!(moving.is_err());
 
     for bad in [
         format!("\u{feff}{THESIS}"),
@@ -298,7 +306,8 @@ async fn rejects_malformed_catalogs_and_moving_revisions() -> Result<()> {
         THESIS.replace("code", "code\ncontext: untrusted"),
     ] {
         fixture::write(root, RULE, &bad)?;
-        ensure!(Plan::load(root, &[]).await.is_err(), "accepted {bad}");
+        let plan = Plan::load(root, &[]).await;
+        ensure!(plan.is_err(), "accepted {bad}");
     }
 
     Ok(())
@@ -323,12 +332,9 @@ async fn only_violation_and_inconclusive_require_review() -> Result<()> {
 
         if matches!(label, "violation" | "inconclusive") {
             ensure!(findings.len() == 2);
-            ensure!(
-                findings
-                    .last()
-                    .context("second excerpt")?
-                    .ends_with(&format!("lines 201–201: {label}: rust-example"))
-            );
+            let last = findings.last().context("second excerpt")?;
+            let expected = format!("lines 201–201: {label}: rust-example");
+            ensure!(last.ends_with(&expected));
         } else {
             ensure!(findings.is_empty());
         }
@@ -365,7 +371,8 @@ async fn incomplete_or_invalid_decisions_are_operational_errors() -> Result<()> 
         let plan = Plan::load(root, &[]).await?;
         let reply = MockDecisionProvider::new("offline");
         reply.push_ok(DecisionResponse::new("test", invalid));
-        ensure!(plan.review(&reply).await.is_err());
+        let outcome = plan.review(&reply).await;
+        ensure!(outcome.is_err());
     }
 
     Ok(())

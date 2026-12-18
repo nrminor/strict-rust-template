@@ -90,10 +90,10 @@ impl<'a> Target<'a> {
                     &["--literal-pathspecs", "ls-tree", "-z", commit, "--", name],
                 )?;
 
-                ensure!(
-                    entry.starts_with("100644 blob ") || entry.starts_with("100755 blob "),
-                    "not a regular blob: {name:?}"
-                );
+                let regular_blob =
+                    entry.starts_with("100644 blob ") || entry.starts_with("100755 blob ");
+
+                ensure!(regular_blob, "not a regular blob: {name:?}");
 
                 let blob = format!("{commit}:{name}");
 

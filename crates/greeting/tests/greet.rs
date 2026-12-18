@@ -8,7 +8,8 @@ use proptest::{
 
 #[test]
 fn greets_the_named_recipient() {
-    assert_eq!(greet("Ada").as_deref(), Some("Hello, Ada!"));
+    let greeting = greet("Ada");
+    assert_eq!(greeting.as_deref(), Some("Hello, Ada!"));
 }
 
 #[test]
@@ -30,6 +31,7 @@ proptest! {
             .and_then(|text| text.strip_prefix("Hello, "))
             .and_then(|text| text.strip_suffix('!'));
 
-        prop_assert_eq!(recipient, Some(name.as_str()));
+        let expected = Some(name.as_str());
+        prop_assert_eq!(recipient, expected);
     }
 }

@@ -26,6 +26,7 @@ For `greeting::greet`, the example calls the public function and checks its resu
 /// ```
 /// use greeting::greet;
 ///
-/// assert_eq!(greet("Ada").as_deref(), Some("Hello, Ada!"));
+/// let greeting = greet("Ada");
+/// assert_eq!(greeting.as_deref(), Some("Hello, Ada!"));
 /// ```
 ```

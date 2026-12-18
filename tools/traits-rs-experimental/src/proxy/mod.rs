@@ -26,17 +26,17 @@ impl Client {
             .flat_map(env::var)
             .any(|id| id == requested);
 
+        let attached = !requested.trim().is_empty()
+            && matches
+            && env::var("__VARLOCK_PROXY_CHILD").as_deref() == Ok("1");
+
         ensure!(
-            !requested.trim().is_empty()
-                && matches
-                && env::var("__VARLOCK_PROXY_CHILD").as_deref() == Ok("1"),
+            attached,
             "Varlock session mismatch; attach with mise run review:traits:rust"
         );
         let account = env::var("CLOUDFLARE_ACCOUNT_ID")?;
-        ensure!(
-            account.len() == 32 && account.bytes().all(|b| b.is_ascii_hexdigit()),
-            "invalid account ID"
-        );
+        let valid_account = account.len() == 32 && account.bytes().all(|b| b.is_ascii_hexdigit());
+        ensure!(valid_account, "invalid account ID");
         let placeholder = env::var("CLOUDFLARE_API_TOKEN")?;
         ensure!(
             placeholder.starts_with("vlk_placeholder_CLOUDFLARE_API_TOKEN_"),
@@ -229,8 +229,10 @@ mod tests {
             let valid = envelope(&one);
             let duplicate = envelope(&two);
 
-            prop_assert!(session::decode(valid.as_bytes()).is_ok());
-            prop_assert!(session::decode(duplicate.as_bytes()).is_err());
+            let single_answer = session::decode(valid.as_bytes());
+            prop_assert!(single_answer.is_ok());
+            let duplicate_answer = session::decode(duplicate.as_bytes());
+            prop_assert!(duplicate_answer.is_err());
         }
     }
 }

@@ -9,7 +9,8 @@
 /// ```
 /// use greeting::greet;
 ///
-/// assert_eq!(greet("Ada").as_deref(), Some("Hello, Ada!"));
+/// let greeting = greet("Ada");
+/// assert_eq!(greeting.as_deref(), Some("Hello, Ada!"));
 /// ```
 #[must_use]
 pub fn greet(name: &str) -> Option<String> {

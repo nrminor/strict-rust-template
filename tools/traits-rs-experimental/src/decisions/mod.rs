@@ -130,10 +130,8 @@ mod validation {
         response: DecisionResponse,
         location: &str,
     ) -> Result<Vec<String>> {
-        ensure!(
-            response.answers.keys().eq(request.questions.keys()),
-            "expected exactly one answer per trait"
-        );
+        let complete = response.answers.keys().eq(request.questions.keys());
+        ensure!(complete, "expected exactly one answer per trait");
         let mut findings = Vec::new();
 
         for (name, answer) in response.answers {
@@ -162,15 +160,11 @@ mod validation {
         };
 
         ensure!(criteria.contains_key(choice), "unknown verdict");
-        ensure!(
-            criteria.keys().eq(probabilities.keys()),
-            "incomplete distribution"
-        );
+        let complete = criteria.keys().eq(probabilities.keys());
+        ensure!(complete, "incomplete distribution");
         ensure!((0.0..=1.0).contains(confidence), "invalid confidence");
-        ensure!(
-            probabilities.values().all(|p| (0.0..=1.0).contains(p)),
-            "invalid probability"
-        );
+        let in_range = probabilities.values().all(|p| (0.0..=1.0).contains(p));
+        ensure!(in_range, "invalid probability");
         // Four probabilities rounded to four places, plus Effect's sum tolerance.
         let total: f64 = probabilities.values().sum();
         ensure!((total - 1.0).abs() <= 0.000_201, "invalid probability sum");

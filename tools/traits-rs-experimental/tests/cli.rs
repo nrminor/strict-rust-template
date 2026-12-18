@@ -14,11 +14,13 @@ fn help_is_offline_and_review_requires_an_explicit_session() -> Result<()> {
         .context("running the reviewer without a session")?;
 
     ensure!(help.status.success());
-    ensure!(String::from_utf8(help.stdout)?.contains("--base"));
+    let usage = String::from_utf8(help.stdout)?;
+    ensure!(usage.contains("--base"));
 
     let missing = Command::new(binary).env_clear().output()?;
     ensure!(missing.status.code() == Some(2));
-    ensure!(String::from_utf8(missing.stderr)?.contains("TRAITS_PROXY_SESSION"));
+    let diagnostic = String::from_utf8(missing.stderr)?;
+    ensure!(diagnostic.contains("TRAITS_PROXY_SESSION"));
 
     let unrelated = Command::new(binary)
         .env_clear()
@@ -28,7 +30,8 @@ fn help_is_offline_and_review_requires_an_explicit_session() -> Result<()> {
         .output()?;
 
     ensure!(unrelated.status.code() == Some(2));
-    ensure!(String::from_utf8(unrelated.stderr)?.contains("session mismatch"));
+    let diagnostic = String::from_utf8(unrelated.stderr)?;
+    ensure!(diagnostic.contains("session mismatch"));
 
     Ok(())
 }
