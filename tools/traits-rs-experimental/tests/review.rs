@@ -8,7 +8,13 @@ use rhema_decision::{
     mock::MockDecisionProvider,
 };
 use serde_json::Value;
-use std::{collections::BTreeMap, fs, path::Path, process::Command, sync::Mutex};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+    process::Command,
+    sync::Mutex,
+};
 use tempfile::TempDir;
 use traits_rs_experimental::{Outcome, Plan};
 
@@ -39,7 +45,7 @@ impl Recorder {
     fn finish(self) -> Result<Vec<Value>> {
         self.requests
             .into_inner()
-            .map_err(|_| anyhow::anyhow!("recorder poisoned"))
+            .context("collecting recorded decisions")
     }
 }
 
@@ -92,7 +98,8 @@ async fn unchanged_repository_needs_no_provider() -> Result<()> {
         .await?;
 
     ensure!(outcome == Outcome::NoChanges);
-    ensure!(recorder.finish()?.is_empty());
+    let requests = recorder.finish()?;
+    ensure!(requests.is_empty());
 
     Ok(())
 }
@@ -101,27 +108,27 @@ async fn unchanged_repository_needs_no_provider() -> Result<()> {
 async fn reviews_itself_with_real_rules_and_bounded_parallelism() -> Result<()> {
     let repo = fixture::repo()?;
     let root = repo.path();
-    fs::remove_file(root.join(RULE))?;
+    fs::remove_file(root.join(RULE)).with_context(|| format!("removing {RULE}"))?;
     let catalog = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.agents/traits");
     let destination = root.join(".agents/traits");
+    let entries = fs::read_dir(&catalog).with_context(|| format!("listing {catalog:?}"))?;
 
-    for entry in fs::read_dir(catalog)? {
-        let file = entry?;
+    for entry in entries {
+        let file = entry.with_context(|| format!("reading entry in {catalog:?}"))?;
         let path = file.path();
 
         if path.extension().is_some_and(|ext| ext == "md") {
             let copy = destination.join(file.file_name());
-            fs::copy(path, copy)?;
+            fs::copy(&path, &copy).with_context(|| format!("copying {path:?} to {copy:?}"))?;
         }
     }
 
-    fs::create_dir_all(root.join("tools/traits-rs-experimental/src"))?;
-    fs::write(
-        root.join("tools/traits-rs-experimental/src/lib.rs"),
+    fixture::write(
+        root,
+        "tools/traits-rs-experimental/src/lib.rs",
         "fn run() {}",
     )?;
-    fs::create_dir_all(root.join("packages/demo/test"))?;
-    fs::write(root.join("packages/demo/test/demo.ts"), "test code")?;
+    fixture::write(root, "packages/demo/test/demo.ts", "test code")?;
     let model = Recorder::new();
     let plan = Plan::load(root, &[]).await?;
     let preview = plan.to_string();
@@ -129,30 +136,37 @@ async fn reviews_itself_with_real_rules_and_bounded_parallelism() -> Result<()> 
     ensure!(!preview.contains("fn run()"));
     let outcome = plan.review(&model).await?;
     ensure!(matches!(outcome, Outcome::Reviewed { files: 2, findings } if findings.is_empty()));
-    ensure!(model.peak.load(Ordering::SeqCst) == 4);
+    let peak = model.peak.load(Ordering::SeqCst);
+    ensure!(peak == 4);
 
     let requests = model.finish()?;
-    let mut checked = Vec::new();
+    let mut checked = BTreeSet::new();
     let mut bytes: usize = 0;
-    ensure!(preview.contains(&format!("{} requests", requests.len())));
+    let expected_requests = format!("{} requests", requests.len());
+    ensure!(preview.contains(&expected_requests));
 
     for request in requests {
         let size = serde_json::to_vec(&request)?.len();
         bytes = bytes.saturating_add(size);
         let rust = request.pointer("/state/source/text").context("source")? == "fn run() {}";
         let questions = fixture::questions(&request)?;
-        ensure!((1..=16).contains(&questions.len()));
+        let count = questions.len();
+        ensure!((1..=16).contains(&count));
         ensure!(size < 24_000);
 
         for (name, question) in questions {
             ensure!(rust == name.starts_with("rust-"));
-            ensure!(question.get("type").context("question type")? == "choice");
-            checked.push(name.clone());
+            let kind = question.get("type").context("question type")?;
+            ensure!(kind == "choice");
+            let first = checked.insert(name.clone());
+            ensure!(first, "duplicate assessment for {name}");
         }
     }
 
-    ensure!(preview.contains(&format!("{bytes} bytes")));
-    ensure!(preview.contains(&format!("{} assessments", checked.len())));
+    let expected_bytes = format!("{bytes} bytes");
+    let expected_assessments = format!("{} assessments", checked.len());
+    ensure!(preview.contains(&expected_bytes));
+    ensure!(preview.contains(&expected_assessments));
 
     for expected in [
         "rust-model-valid-states",
@@ -161,17 +175,10 @@ async fn reviews_itself_with_real_rules_and_bounded_parallelism() -> Result<()> 
         "rust-require-readable-spacing",
         "test-observable-behavior",
     ] {
-        ensure!(
-            checked.iter().any(|name| name == expected),
-            "missing {expected}"
-        );
+        ensure!(checked.contains(expected), "missing {expected}");
     }
 
-    ensure!(
-        !checked
-            .iter()
-            .any(|name| name == "bound-and-filter-retries")
-    );
+    ensure!(!checked.contains("bound-and-filter-retries"));
 
     Ok(())
 }
@@ -182,15 +189,15 @@ async fn pinned_review_uses_commit_blobs_and_preserves_markdown_context() -> Res
     let root = repo.path();
     let frontmatter = THESIS.replace('\n', "\r\n");
     let document = format!("{frontmatter}\r\n# Title\r\n---\r\n");
-    fs::write(root.join(RULE), document)?;
+    fixture::write(root, RULE, &document)?;
     let base = fixture::git(root, &["rev-parse", "HEAD"])?;
-    fs::write(root.join(SOURCE), "committed")?;
+    fixture::write(root, SOURCE, "committed")?;
     fixture::git(root, &["add", SOURCE])?;
     fixture::git(root, &["commit", "-qm", "change"])?;
     let head = fixture::git(root, &["rev-parse", "HEAD"])?;
 
-    fs::write(root.join(SOURCE), "not committed")?;
-    fs::write(root.join("crates/sample/src/other.rs"), "untracked")?;
+    fixture::write(root, SOURCE, "not committed")?;
+    fixture::write(root, "crates/sample/src/other.rs", "untracked")?;
 
     let args = ["--base".into(), base, "--commit".into(), head];
     let model = Recorder::new();
@@ -218,9 +225,9 @@ async fn pinned_review_uses_commit_blobs_and_preserves_markdown_context() -> Res
 async fn review_uses_the_snapshot_even_if_files_change_after_preflight() -> Result<()> {
     let repo = fixture::repo()?;
     let root = repo.path();
-    fs::write(root.join(SOURCE), "original snapshot")?;
+    fixture::write(root, SOURCE, "original snapshot")?;
     let plan = Plan::load(root, &[]).await?;
-    fs::write(root.join(SOURCE), "later edit")?;
+    fixture::write(root, SOURCE, "later edit")?;
 
     let model = Recorder::new();
     plan.review(&model).await?;
@@ -237,7 +244,8 @@ async fn review_rejects_links_in_the_worktree_and_in_pinned_blobs() -> Result<()
     let repo = fixture::repo()?;
     let root = repo.path();
     let base = fixture::git(root, &["rev-parse", "HEAD"])?;
-    std::os::unix::fs::symlink(root.join(RULE), root.join(SOURCE))?;
+    std::os::unix::fs::symlink(root.join(RULE), root.join(SOURCE))
+        .with_context(|| format!("linking {SOURCE} to {RULE}"))?;
     ensure!(Plan::load(root, &[]).await.is_err());
 
     fixture::git(root, &["add", SOURCE])?;
@@ -253,18 +261,17 @@ async fn review_rejects_links_in_the_worktree_and_in_pinned_blobs() -> Result<()
 async fn coverage_exceptions_and_size_fail_before_a_plan_can_run() -> Result<()> {
     let repo = fixture::repo()?;
     let root = repo.path();
-    fs::write(root.join(SOURCE), "ok")?;
-    fs::create_dir(root.join("test"))?;
-    let other = root.join("test/sample.ts");
-    fs::write(&other, "no TS traits")?;
+    fixture::write(root, SOURCE, "ok")?;
+    let other = "test/sample.ts";
+    fixture::write(root, other, "no TS traits")?;
     ensure!(Plan::load(root, &[]).await.is_err());
-    fs::remove_file(other)?;
+    fs::remove_file(root.join(other)).with_context(|| format!("removing {other}"))?;
 
     for bad in [
         "// traits-ignore-file rust-example: no approval",
         &"é".repeat(12_000),
     ] {
-        fs::write(root.join("crates/sample/src/z.rs"), bad)?;
+        fixture::write(root, "crates/sample/src/z.rs", bad)?;
         ensure!(Plan::load(root, &[]).await.is_err());
     }
 
@@ -275,7 +282,7 @@ async fn coverage_exceptions_and_size_fail_before_a_plan_can_run() -> Result<()>
 async fn rejects_malformed_catalogs_and_moving_revisions() -> Result<()> {
     let repo = fixture::repo()?;
     let root = repo.path();
-    fs::write(root.join(SOURCE), "fn f() {}")?;
+    fixture::write(root, SOURCE, "fn f() {}")?;
     let args = ["--base", "main", "--commit", "HEAD"].map(String::from);
     ensure!(Plan::load(root, &args).await.is_err());
 
@@ -290,7 +297,7 @@ async fn rejects_malformed_catalogs_and_moving_revisions() -> Result<()> {
         THESIS.replace("code", "code\nunknown: field"),
         THESIS.replace("code", "code\ncontext: untrusted"),
     ] {
-        fs::write(root.join(RULE), &bad)?;
+        fixture::write(root, RULE, &bad)?;
         ensure!(Plan::load(root, &[]).await.is_err(), "accepted {bad}");
     }
 
@@ -301,7 +308,7 @@ async fn rejects_malformed_catalogs_and_moving_revisions() -> Result<()> {
 async fn only_violation_and_inconclusive_require_review() -> Result<()> {
     let repo = fixture::repo()?;
     let root = repo.path();
-    fs::write(root.join(SOURCE), "a\n".repeat(200))?;
+    fixture::write(root, SOURCE, &"a\n".repeat(200))?;
 
     for label in ["compliant", "not-applicable", "violation", "inconclusive"] {
         let reply = MockDecisionProvider::new("test");
@@ -334,7 +341,7 @@ async fn only_violation_and_inconclusive_require_review() -> Result<()> {
 async fn incomplete_or_invalid_decisions_are_operational_errors() -> Result<()> {
     let repo = fixture::repo()?;
     let root = repo.path();
-    fs::write(root.join(SOURCE), "fn f() {}")?;
+    fixture::write(root, SOURCE, "fn f() {}")?;
     let good = fixture::answer("compliant");
     let mut bad_sum = good.clone();
 
@@ -368,15 +375,23 @@ mod fixture {
     use super::{Answer, Command, Context, Path, RULE, Result, THESIS, TempDir, Value, ensure, fs};
 
     pub fn repo() -> Result<TempDir> {
-        let tmp = tempfile::tempdir()?;
+        let tmp = tempfile::tempdir().context("creating a review fixture")?;
         let dir = tmp.path();
-        fs::create_dir_all(dir.join(".agents/traits"))?;
-        fs::create_dir_all(dir.join("crates/sample/src"))?;
-        fs::write(dir.join(RULE), THESIS)?;
+        fs::create_dir_all(dir.join("crates/sample/src"))
+            .context("creating sample source directory")?;
+        write(dir, RULE, THESIS)?;
         git(dir, &["init", "-q", "-b", "main"])?;
         git(dir, &["commit", "--allow-empty", "-qm", "base"])?;
 
         Ok(tmp)
+    }
+
+    pub fn write(root: &Path, name: &str, text: &str) -> Result<()> {
+        let path = root.join(name);
+        let parent = path.parent().context("fixture path has no parent")?;
+        fs::create_dir_all(parent).with_context(|| format!("creating {parent:?}"))?;
+
+        fs::write(&path, text).with_context(|| format!("writing {path:?}"))
     }
 
     pub fn git(dir: &Path, args: &[&str]) -> Result<String> {
@@ -392,8 +407,16 @@ mod fixture {
             .args(args)
             .output()?;
 
-        ensure!(output.status.success(), "git failed: {args:?}");
-        let stdout = String::from_utf8(output.stdout)?;
+        ensure!(
+            output.status.success(),
+            "git {args:?} failed ({}): {:?}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        let stdout = String::from_utf8(output.stdout)
+            .with_context(|| format!("decoding git {args:?} output"))?;
+
         let revision = stdout.trim().to_owned();
 
         Ok(revision)
