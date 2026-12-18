@@ -13,20 +13,9 @@
 !/rustfmt.toml
 !/clippy.toml
 !/bacon.toml
-!/package.json
-!/pnpm-lock.yaml
-!/pnpm-workspace.yaml
-!/tsconfig.json
-!/tsconfig.test.json
-!/.oxlintrc.json
-!/.oxfmtrc.json
-!/knip.json
-!/vitest.config.ts
 !/LICENSE
 !/README.md
 !/THIRD_PARTY_NOTICES.md
-!/traits.ts
-!/.env.schema
 
 !/.agents/
 !/.agents/AGENTS.md
@@ -47,18 +36,9 @@
 !/tools/traits-rs-experimental/tests/**/*.rs
 !/tools/traits-rs-experimental/tests/**/*.proptest-regressions
 !/tools/traits/
-!/tools/traits/*.ts
 !/tools/traits/.env.schema
-!/tools/oxlint/
-!/tools/oxlint/anti-slop/
-!/tools/oxlint/anti-slop/**/
-!/tools/oxlint/anti-slop/**/*.ts
-!/tools/oxlint/anti-slop/**/LICENSE
-!/tools/oxlint/anti-slop/**/UPSTREAM.md
-
-!/test/
-!/test/**/
-!/test/**/*.ts
+!/tools/traits/ci/
+!/tools/traits/ci/.env.schema
 
 !/crates/
 !/crates/*/

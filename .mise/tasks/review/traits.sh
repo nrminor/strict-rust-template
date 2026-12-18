@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Preview with --dry-run, or review changes with the experimental Rust client (sends source to Clef)"
+#MISE description="Review changes with Clef (sends source); use --dry-run for an offline preview"
 set -euo pipefail
 
 tool=tools/traits-rs-experimental
@@ -11,7 +11,7 @@ case "${1:-}" in
 esac
 
 if [[ -z ${TRAITS_PROXY_SESSION:-} || $TRAITS_PROXY_SESSION =~ [[:space:]] ]]; then
-  echo 'Run mise run traits:proxy:rust and set TRAITS_PROXY_SESSION to its session ID.' >&2
+  echo 'Run mise run traits:proxy and set TRAITS_PROXY_SESSION to its session ID.' >&2
   exit 2
 fi
 

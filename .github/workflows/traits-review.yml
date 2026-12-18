@@ -76,8 +76,8 @@ jobs:
           version: "2026.10.15"
           bootstrap: false
 
-      - name: Install trusted dependencies
-        run: mise run bootstrap
+      - name: Build trusted reviewer without credentials
+        run: mise exec -- cargo build --locked --manifest-path tools/traits-rs-experimental/Cargo.toml --target-dir tools/traits-rs-experimental/target
 
       - name: Review PR source
         env:
@@ -88,7 +88,11 @@ jobs:
         run: |
           : "${CLOUDFLARE_ACCOUNT_ID:?Set the Actions variable CLOUDFLARE_ACCOUNT_ID}"
           : "${CLOUDFLARE_API_TOKEN:?Set the Actions secret CLOUDFLARE_API_TOKEN}"
-          mise exec -- node tools/traits/cli.ts --base "$BASE_SHA" --commit "$HEAD_SHA"
+          mise exec -- varlock proxy run --new --path tools/traits/ci/.env.schema --inject vars -- bash -euc '
+            export TRAITS_PROXY_SESSION="${__VARLOCK_PROXY_SESSION_UUID:?Missing CI proxy session}"
+            exec tools/traits-rs-experimental/target/debug/traits-rs-experimental \
+              --base "$BASE_SHA" --commit "$HEAD_SHA"
+          '
 
       - name: Publish PR revision status
         if: always() && steps.revisions.outcome == 'success'

@@ -29,9 +29,6 @@ jobs:
           version: "2026.10.15"
           bootstrap: false
 
-      - name: Install locked dependencies
-        run: mise run bootstrap
-
       # Credentialed model review runs separately against PR objects in
       # traits-review.yml, not against this checkout.
       - name: Check source and tooling

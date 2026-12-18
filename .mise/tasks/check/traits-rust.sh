@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Verify the isolated experimental reviewer without model credentials"
+#MISE description="Build and test the isolated Rust reviewer without model credentials"
 set -euo pipefail
 
 cd tools/traits-rs-experimental
