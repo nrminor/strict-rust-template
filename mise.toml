@@ -19,7 +19,7 @@ RUSTDOCFLAGS = "-D warnings"
 
 # Keep single commands and dependencies here. Put multi-command scripts in .mise/tasks/.
 [tasks]
-"check:offline" = { description = "Verify the workspace, Rust reviewer and shell tasks without model credentials", depends = [
+check = { description = "Verify the workspace, Rust reviewer and shell tasks without model credentials", depends = [
   "check:rust",
   "check:traits-rust",
   "check:shell",

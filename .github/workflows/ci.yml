@@ -32,4 +32,4 @@ jobs:
       # Credentialed model review runs separately against PR objects in
       # traits-review.yml, not against this checkout.
       - name: Check source and tooling
-        run: mise run check:offline
+        run: mise run check
