@@ -24,12 +24,14 @@ impl Batch {
         let empty = DecisionRequest::new(Value::clone(state));
         let bytes = serde_json::to_vec(&empty)?.len();
 
-        Ok(Self {
+        let batch = Self {
             location: Arc::clone(location),
             state: Arc::clone(state),
             rules: Vec::new(),
             bytes,
-        })
+        };
+
+        Ok(batch)
     }
 
     #[inline]

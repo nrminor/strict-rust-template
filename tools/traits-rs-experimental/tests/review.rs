@@ -65,7 +65,11 @@ impl DecisionProvider for Recorder {
         let answers = request
             .questions
             .keys()
-            .map(|name| (name.clone(), fixture::answer("compliant")))
+            .map(|name| {
+                let answer = fixture::answer("compliant");
+
+                (name.clone(), answer)
+            })
             .collect();
 
         let snapshot = serde_json::to_value(request).map_err(|err| {
@@ -321,7 +325,8 @@ async fn only_violation_and_inconclusive_require_review() -> Result<()> {
 
     for label in ["compliant", "not-applicable", "violation", "inconclusive"] {
         let reply = MockDecisionProvider::new("test");
-        let answers = BTreeMap::from([("rust-example".into(), fixture::answer(label))]);
+        let assessment = ("rust-example".into(), fixture::answer(label));
+        let answers = BTreeMap::from([assessment]);
         let result = DecisionResponse::new("offline", answers);
         reply.push_ok(result.clone()).push_ok(result);
         let outcome = Plan::load(root, &[]).await?.review(&reply).await?;
@@ -356,13 +361,12 @@ async fn incomplete_or_invalid_decisions_are_operational_errors() -> Result<()> 
     }
 
     let named = |answer| BTreeMap::from([("rust-example".into(), answer)]);
+    let mut extra = named(good.clone());
+    extra.insert("extra".into(), good);
 
     for invalid in [
         BTreeMap::new(),
-        BTreeMap::from([
-            ("rust-example".into(), good.clone()),
-            ("extra".into(), good),
-        ]),
+        extra,
         named(bad_sum),
         named(fixture::answer("unknown")),
         named(Answer::Noul { noul: 1.0 }),

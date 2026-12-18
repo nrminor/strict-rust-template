@@ -122,7 +122,14 @@ pub struct Rule {
 }
 
 impl Rule {
-    fn new(definition: Definition) -> Result<Self> {
+    fn parse(path: &Path, document: &str) -> Result<Self> {
+        let definition = Definition::parse(document)?;
+        let stem = path.file_stem().context("missing trait filename")?;
+        ensure!(
+            stem == definition.name.as_str(),
+            "trait name does not match filename"
+        );
+
         let question = definition.question()?;
         question.validate().map_err(anyhow::Error::msg)?;
         let name = definition.name;
@@ -182,15 +189,9 @@ impl Catalog {
             let document =
                 fs::read_to_string(&path).with_context(|| format!("reading trait: {filename}"))?;
 
-            let rule = Definition::parse(&document)
+            let rule = Rule::parse(&path, &document)
                 .with_context(|| format!("invalid trait: {filename}"))?;
 
-            let stem = path.file_stem().context("missing trait filename")?;
-            ensure!(
-                stem == rule.name.as_str(),
-                "trait name does not match {filename}"
-            );
-            let rule = Rule::new(rule)?;
             let previous = rules.insert(rule.name.clone(), Arc::new(rule));
             ensure!(previous.is_none(), "duplicate trait name in {filename}");
         }
@@ -224,17 +225,15 @@ mod syntax {
 
     #[inline]
     fn valid_part(part: &str) -> bool {
-        !part.is_empty()
-            && part
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        !part.is_empty() && part.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9'))
     }
 
     pub fn ignored(source: &str) -> impl Iterator<Item = &str> {
         source
             .lines()
             .map(str::trim)
-            .filter(|line| !line.is_empty() && !line.starts_with("#!"))
+            .filter(|line| !line.is_empty())
+            .filter(|line| !line.starts_with("#!"))
             .map_while(comment_body)
             .filter_map(|comment| {
                 let (header, reason) = comment.split_once(':')?;

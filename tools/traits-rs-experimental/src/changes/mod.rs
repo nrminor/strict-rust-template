@@ -162,7 +162,7 @@ mod git {
         value.len() == 40
             && value
                 .bytes()
-                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
     }
 
     pub fn run(dir: &Path, args: &[&str]) -> Result<String> {

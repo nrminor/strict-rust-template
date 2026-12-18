@@ -3,6 +3,8 @@
 use anyhow::{Context, Result, ensure};
 use std::process::Command;
 
+const OPERATIONAL_ERROR: Option<i32> = Some(2);
+
 #[test]
 fn help_is_offline_and_review_requires_an_explicit_session() -> Result<()> {
     let binary = env!("CARGO_BIN_EXE_traits-rs-experimental");
@@ -18,7 +20,7 @@ fn help_is_offline_and_review_requires_an_explicit_session() -> Result<()> {
     ensure!(usage.contains("--base"));
 
     let missing = Command::new(binary).env_clear().output()?;
-    ensure!(missing.status.code() == Some(2));
+    ensure!(missing.status.code() == OPERATIONAL_ERROR);
     let diagnostic = String::from_utf8(missing.stderr)?;
     ensure!(diagnostic.contains("TRAITS_PROXY_SESSION"));
 
@@ -29,7 +31,7 @@ fn help_is_offline_and_review_requires_an_explicit_session() -> Result<()> {
         .env("__VARLOCK_PROXY_SESSION_ID", "another")
         .output()?;
 
-    ensure!(unrelated.status.code() == Some(2));
+    ensure!(unrelated.status.code() == OPERATIONAL_ERROR);
     let diagnostic = String::from_utf8(unrelated.stderr)?;
     ensure!(diagnostic.contains("session mismatch"));
 
@@ -56,7 +58,7 @@ fn refuses_ambient_credentials_and_nonlocal_proxies() -> Result<()> {
             .env("HTTPS_PROXY", proxy)
             .output()?;
 
-        ensure!(output.status.code() == Some(2));
+        ensure!(output.status.code() == OPERATIONAL_ERROR);
         let diagnostic = String::from_utf8(output.stderr)?;
         ensure!(!diagnostic.contains(token));
         ensure!(diagnostic.contains(expected), "{diagnostic}");
