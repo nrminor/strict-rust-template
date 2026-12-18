@@ -1,4 +1,8 @@
 //! A greeting for a named recipient.
+//!
+//! ```
+//! assert_eq!(greeting::greet(""), None);
+//! ```
 
 /// Greet `name`, returning `None` for an empty name.
 ///
