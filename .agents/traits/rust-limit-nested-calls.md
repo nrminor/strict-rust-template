@@ -20,7 +20,8 @@ purpose: >-
   Let readers follow execution order without unpacking a stack of calls.
 ---
 Allowed: `Ok(parse(input)?)`, `map(|x| normalize(x))`, `pair(left(), right())`,
-`ensure!(valid(item))` and `Some(format!("{name}"))`.
+`ensure!(valid(item))`, `Some(format!("{name}"))` and `Ok(Self(rules))`.
+In `Ok(Self { http, endpoint, placeholder })`, the field shorthand adds no calls.
 
 Bind first: `outer(middle(inner(x)))`, `Ok(paths.iter().collect())`,
 `vec![normalize(read())]` and `Some(format!("{}", read()))`.
