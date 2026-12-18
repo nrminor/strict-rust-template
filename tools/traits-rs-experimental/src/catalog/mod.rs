@@ -37,8 +37,9 @@ impl Definition {
         // Resolve YAML scalars before decoding: a boolean is not a string, and null
         // applicability is not the same thing as omitting the field.
         let fields: Value = serde_saphyr::from_str(yaml)?;
+        let applicability = fields.get("applicability");
         ensure!(
-            fields.get("applicability").is_none_or(Value::is_string),
+            applicability.is_none_or(Value::is_string),
             "expected textual applicability"
         );
         let mut rule: Self = serde_json::from_value(fields)?;
@@ -49,7 +50,8 @@ impl Definition {
         let required = [&rule.subject, &rule.requirement, &rule.purpose];
 
         for field in required.into_iter().chain(&rule.applicability) {
-            ensure!(!field.trim().is_empty(), "blank trait field");
+            let content = field.trim();
+            ensure!(!content.is_empty(), "blank trait field");
         }
 
         rule.context = (!parts.body.is_empty()).then(|| parts.body.to_owned());
@@ -114,9 +116,9 @@ impl Definition {
 }
 
 pub struct Rule {
-    pub name: TraitName,
-    pub question: Question,
-    pub bytes: usize,
+    name: TraitName,
+    question: Question,
+    bytes: usize,
 }
 
 impl Rule {
@@ -133,6 +135,21 @@ impl Rule {
             question,
             bytes,
         })
+    }
+
+    #[inline]
+    pub(super) fn name(&self) -> &str {
+        &self.name
+    }
+
+    #[inline]
+    pub(super) const fn question(&self) -> &Question {
+        &self.question
+    }
+
+    #[inline]
+    pub(super) const fn bytes(&self) -> usize {
+        self.bytes
     }
 }
 
@@ -155,28 +172,27 @@ impl Catalog {
                 continue;
             }
 
+            let file_type = entry.file_type()?;
+            let filename = path.display();
             ensure!(
-                entry.file_type()?.is_file(),
-                "expected regular trait file: {}",
-                path.display()
+                file_type.is_file(),
+                "expected regular trait file: {filename}"
             );
 
-            let document = fs::read_to_string(&path)
-                .with_context(|| format!("reading trait: {}", path.display()))?;
+            let document =
+                fs::read_to_string(&path).with_context(|| format!("reading trait: {filename}"))?;
 
             let rule = Definition::parse(&document)
-                .with_context(|| format!("invalid trait: {}", path.display()))?;
+                .with_context(|| format!("invalid trait: {filename}"))?;
 
+            let stem = path.file_stem().context("missing trait filename")?;
             ensure!(
-                path.file_stem() == Some(rule.name.as_ref()),
-                "trait name does not match {}",
-                path.display()
+                stem == rule.name.as_str(),
+                "trait name does not match {filename}"
             );
             let rule = Rule::new(rule)?;
-            ensure!(
-                rules.insert(rule.name.clone(), Arc::new(rule)).is_none(),
-                "duplicate trait name"
-            );
+            let previous = rules.insert(rule.name.clone(), Arc::new(rule));
+            ensure!(previous.is_none(), "duplicate trait name in {filename}");
         }
 
         Ok(Self(rules))

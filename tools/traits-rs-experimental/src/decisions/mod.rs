@@ -44,7 +44,11 @@ impl Batch {
 
     fn try_add(&mut self, rule: &Arc<Rule>) -> bool {
         let comma = usize::from(!self.rules.is_empty());
-        let bytes = self.bytes.saturating_add(comma).saturating_add(rule.bytes);
+
+        let bytes = self
+            .bytes
+            .saturating_add(comma)
+            .saturating_add(rule.bytes());
 
         if bytes > MAX_BYTES || self.count() == MAX_QUESTIONS {
             return false;
@@ -60,7 +64,8 @@ impl Batch {
         let mut request = DecisionRequest::new(Value::clone(&self.state));
 
         for rule in &self.rules {
-            request = request.with_question(&rule.name, rule.question.clone());
+            let question = rule.question().clone();
+            request = request.with_question(rule.name(), question);
         }
 
         let response = provider
@@ -100,14 +105,14 @@ pub fn plan(path: &str, text: &str, active: &[&Arc<Rule>], batches: &mut Vec<Bat
             ensure!(
                 batch.count() != 0,
                 "{location}: {} exceeds the request budget",
-                rule.name
+                rule.name()
             );
             batches.push(batch);
             batch = Batch::new(&location, &state)?;
             ensure!(
                 batch.try_add(rule),
                 "{location}: {} exceeds the request budget",
-                rule.name
+                rule.name()
             );
         }
 

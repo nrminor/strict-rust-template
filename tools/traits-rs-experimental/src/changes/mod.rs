@@ -95,7 +95,9 @@ impl<'a> Target<'a> {
                     "not a regular blob: {name:?}"
                 );
 
-                git::run(root, &["cat-file", "blob", &format!("{commit}:{name}")])
+                let blob = format!("{commit}:{name}");
+
+                git::run(root, &["cat-file", "blob", &blob])
             },
         }
     }
