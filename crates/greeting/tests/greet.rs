@@ -1,8 +1,10 @@
 //! Public behavior of the greeting library.
 
 use greeting::greet;
-use proptest::test_runner::{Config, FileFailurePersistence};
-use proptest::{prop_assert_eq, proptest};
+use proptest::{
+    prop_assert_eq, proptest,
+    test_runner::{Config, FileFailurePersistence},
+};
 
 #[test]
 fn greets_the_named_recipient() {
