@@ -29,7 +29,7 @@ mod cli {
         match args {
             [flag] if flag == "--help" => {
                 println!(
-                    "Usage: review:traits:rust [--dry-run] [--base REF | --base SHA --commit SHA]"
+                    "Usage: traits-rs-experimental [--dry-run] [--base REF | --base SHA --commit SHA]"
                 );
 
                 return Ok(ExitCode::SUCCESS);

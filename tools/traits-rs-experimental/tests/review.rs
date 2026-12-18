@@ -117,6 +117,14 @@ async fn reviews_itself_with_real_rules_and_bounded_parallelism() -> Result<()> 
     let destination = root.join(".agents/traits");
     let entries = fs::read_dir(&catalog).with_context(|| format!("listing {catalog:?}"))?;
 
+    // Exercise test-only and source-only routing even in a Rust-only checkout.
+    // When present, the real catalog below replaces these two fixtures.
+    for name in ["test-observable-behavior", "bound-and-filter-retries"] {
+        let filename = format!(".agents/traits/{name}.md");
+        let document = THESIS.replace("rust-example", name);
+        fixture::write(root, &filename, &document)?;
+    }
+
     for entry in entries {
         let file = entry.with_context(|| format!("reading entry in {catalog:?}"))?;
         let path = file.path();

@@ -19,7 +19,7 @@ pub struct Client {
 impl Client {
     pub fn from_session() -> Result<Self> {
         let requested = env::var("TRAITS_PROXY_SESSION")
-            .context("set TRAITS_PROXY_SESSION and use mise run review:traits:rust")?;
+            .context("set TRAITS_PROXY_SESSION and run through the Varlock proxy")?;
 
         let matches = ["__VARLOCK_PROXY_SESSION_ID", "__VARLOCK_PROXY_SESSION_UUID"]
             .into_iter()
@@ -32,7 +32,7 @@ impl Client {
 
         ensure!(
             attached,
-            "Varlock session mismatch; attach with mise run review:traits:rust"
+            "Varlock session mismatch; explicitly attach to the requested session"
         );
         let account = env::var("CLOUDFLARE_ACCOUNT_ID")?;
         let valid_account = account.len() == 32 && account.bytes().all(|b| b.is_ascii_hexdigit());
