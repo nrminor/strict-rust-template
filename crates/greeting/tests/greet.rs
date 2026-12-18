@@ -24,6 +24,7 @@ proptest! {
     #[test]
     fn preserves_nonempty_unicode_names(name in "(?s).+") {
         let greeting = greet(&name);
+
         let recipient = greeting
             .as_deref()
             .and_then(|text| text.strip_prefix("Hello, "))
