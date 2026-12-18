@@ -34,6 +34,8 @@ Run `mise run bc` for Bacon’s compile watcher, `mise run bb` for builds or `mi
 
 ## Traits review
 
+The optional Rust reviewer runs without Node or pnpm. Run `mise run check:traits-rust` to build and test it, then `mise run review:traits:rust -- --dry-run` to preview changed files and request counts without credentials. It also reviews its own Rust source and tests. For a live review, set up only the two Clef entries below, start `mise run traits:proxy:rust` in a trusted checkout, and run `TRAITS_PROXY_SESSION=SESSION_ID mise run review:traits:rust` in a second terminal. The session grants access to Clef only. The default reviewer, MCP and PR checks still use the TypeScript implementation.
+
 `mise run check` runs offline verification first, then `mise run review:traits` sends selected changed source and tests to Cloudflare Clef. Use `mise run check:offline` instead to avoid sending code or incurring model charges.
 
 The reviewer selects `rust-*` traits for Rust under `crates/` and TypeScript traits for TypeScript source, tests and the reviewer itself. For the stock MCP `check_traits` tool, pass one language per request with explicit `traitNames`; omitting names applies the entire catalog to every selected file.

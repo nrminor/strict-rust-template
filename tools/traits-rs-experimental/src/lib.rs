@@ -1,0 +1,112 @@
+//! Prepare a review from a trusted local catalog, then inject a decision provider.
+
+use anyhow::Result;
+use core::fmt;
+use futures_util::{StreamExt, TryStreamExt, stream};
+use rhema_decision::DecisionProvider;
+use std::path::Path;
+
+mod catalog;
+
+mod changes;
+
+mod decisions;
+
+const MAX_IN_FLIGHT: usize = 4;
+
+/// The outcome of a successful invocation. Operational failures are errors.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// No eligible files were changed.
+    NoChanges,
+    /// All selected files were assessed.
+    Reviewed {
+        /// Number of files, not excerpts or model requests.
+        files: usize,
+        /// Violations and inconclusive assessments, without source text.
+        findings: Vec<String>,
+    },
+}
+
+/// A snapshot of all work. Displaying it previews paths and cost without sending source.
+pub struct Plan {
+    paths: Vec<String>,
+    batches: Vec<decisions::Batch>,
+}
+
+impl Plan {
+    /// Select working changes or `--base SHA --commit SHA` blobs relative to their merge base.
+    /// The trait catalog always comes from the local checkout, not the proposed commit.
+    ///
+    /// # Errors
+    /// Rejects invalid revisions, unsafe inputs, missing coverage and oversized questions.
+    pub async fn load(dir: &Path, args: &[String]) -> Result<Self> {
+        let dir = dir.to_owned();
+        let args = args.to_owned();
+
+        tokio::task::spawn_blocking(move || Self::prepare(&dir, &args)).await?
+    }
+
+    fn prepare(dir: &Path, args: &[String]) -> Result<Self> {
+        let root = changes::root(dir)?;
+        let sources = changes::load(&root, args)?;
+        let catalog = catalog::Catalog::load(&root)?;
+        let mut paths = Vec::with_capacity(sources.len());
+        let mut batches = Vec::new();
+
+        for (path, text) in sources {
+            let active = catalog.select(&path, &text)?;
+            decisions::plan(&path, &text, &active, &mut batches)?;
+            paths.push(path);
+        }
+
+        Ok(Self { paths, batches })
+    }
+
+    /// Submit at most four requests at once, reporting findings in source order.
+    ///
+    /// # Errors
+    /// Stops on a failed request or invalid assessment. In-flight requests may have been billed.
+    pub async fn review(self, model: &dyn DecisionProvider) -> Result<Outcome> {
+        let files = self.paths.len();
+
+        if files == 0 {
+            return Ok(Outcome::NoChanges);
+        }
+
+        let indexed_batches = self.batches.into_iter().enumerate();
+
+        let mut groups: Vec<_> = stream::iter(indexed_batches)
+            .map(|(index, batch)| async move {
+                let findings = batch.assess(model).await?;
+
+                anyhow::Ok((index, findings))
+            })
+            .buffer_unordered(MAX_IN_FLIGHT)
+            .try_collect()
+            .await?;
+
+        groups.sort_unstable_by_key(|(index, _)| *index);
+        let findings = groups.into_iter().flat_map(|(_, group)| group).collect();
+
+        Ok(Outcome::Reviewed { files, findings })
+    }
+}
+
+impl fmt::Display for Plan {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for path in &self.paths {
+            writeln!(f, "  {path:?}")?;
+        }
+
+        let assessments: usize = self.batches.iter().map(decisions::Batch::count).sum();
+        let bytes: usize = self.batches.iter().map(decisions::Batch::bytes).sum();
+
+        write!(
+            f,
+            "{} files, {assessments} assessments, {} requests, {bytes} bytes of JSON before provider framing",
+            self.paths.len(),
+            self.batches.len()
+        )
+    }
+}

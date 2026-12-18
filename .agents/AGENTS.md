@@ -18,6 +18,8 @@ Keep multi-command Bash tasks under `.mise/tasks/`. Use `mise run fmt` to format
 
 The CLI and PR reviewer apply `rust-*` traits to `crates/**/*.rs` and the TypeScript catalog to TypeScript source, tests and `tools/traits/`. They check coverage before inference. The pinned MCP server instead uses one trait list per request. For `check_traits`, send one language at a time with the corresponding explicit `traitNames` from `.agents/traits/`. Omitting the list applies the entire catalog; an empty list checks nothing.
 
+Preview the experimental reviewer with `mise run review:traits:rust -- --dry-run` after `mise run check:traits-rust`. It also selects its own Rust source and tests. For live review, obtain explicit approval and attach to a trusted `traits:proxy:rust` session (Clef only) or the shared session. The experiment does not replace the PR gate.
+
 ## Rust
 
 Prefer compiler and Clippy diagnostics over duplicating a mechanical rule in a prompt. Inherit workspace lints in each crate with `[lints]` and `workspace = true`. Diagnose exported signatures too, but get approval before breaking a public API. The four-parameter limit counts `self`; the three-level limit counts control flow, not enclosing modules, impls or function bodies.

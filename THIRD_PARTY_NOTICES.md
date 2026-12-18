@@ -1,5 +1,9 @@
 # Third-party notices
 
+## Crosshatch Traits
+
+The experimental Rust reviewer adapts the assessment instructions and criteria from [Traits 0.5.16, `TraitEvaluation.ts`](https://github.com/crosshatch/traits/blob/a29081269c28364f31df445805b9ce552fcc1a60/traits/TraitEvaluation.ts) to Rust. Copyright (c) 2026 Crosshatch Labs Inc. The adapted material is covered by the [Apache License 2.0](tools/traits-rs-experimental/LICENSE-APACHE).
+
 ## Effect Traits
 
 The [Effect Traits README](https://github.com/devinjameson/effect-traits/tree/21dd059ded3891923eb730cb8badb699647a804e) invites consuming projects to copy and commit selected files. Neither revision below includes a license file. The upstream material belongs to its authors and is not covered by this repository's MIT license.
