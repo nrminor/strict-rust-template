@@ -1,0 +1,7 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["traits.ts", "tools/traits/cli.ts"],
+  "project": ["test/**/*.ts", "tools/traits/**/*.ts"],
+  "ignore": [".agents/repos/**"],
+  "ignoreDependencies": ["@effect/language-service"]
+}

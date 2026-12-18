@@ -1,0 +1,44 @@
+{
+  "name": "strict-rust-template",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Development tools for the strict Rust template",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nrminor/strict-rust-template.git"
+  },
+  "type": "module",
+  "scripts": {
+    "check": "pnpm run fmt:check && pnpm run check:fast && pnpm run test && pnpm run knip",
+    "check:fast": "pnpm run lint && pnpm run typecheck",
+    "fmt": "oxfmt .",
+    "fmt:check": "oxfmt --check .",
+    "lint": "effect-tsgo --tsrs-lint=0.23.0-ts7.1.0-beta oxlint --deny-warnings .",
+    "lint:lsp": "effect-tsgo --tsrs-lint=0.23.0-ts7.1.0-beta oxlint --lsp",
+    "typecheck": "effect-tsgo tsrs@0.23.0-ts7.1.0-beta --noEmit --project tsconfig.json && effect-tsgo diagnostics --project tsconfig.json --strict",
+    "test": "pnpm run test:lint-rules && vitest run",
+    "test:lint-rules": "node --test 'tools/oxlint/anti-slop/**/*.test.ts'",
+    "test:watch": "vitest",
+    "knip": "knip"
+  },
+  "devDependencies": {
+    "@effect/ai-cloudflare": "4.2.1",
+    "@effect/ai-openai": "4.2.1",
+    "@effect/platform-node": "4.2.1",
+    "@effect/tsgo": "0.67.5",
+    "@effect/vitest": "4.2.1",
+    "@interfere/landmines": "0.1.1",
+    "@oxlint/plugins": "1.89.0",
+    "@types/node": "24.19.0",
+    "effect": "4.2.1",
+    "knip": "6.42.1",
+    "oxfmt": "0.74.0",
+    "oxlint": "1.89.0",
+    "traits": "0.5.16",
+    "typescript": "7.0.2",
+    "varlock": "1.26.0",
+    "vitest": "5.0.5"
+  },
+  "packageManager": "pnpm@12.14.0"
+}

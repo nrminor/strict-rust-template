@@ -1,0 +1,124 @@
+{
+  "$schema": "./node_modules/@effect/tsgo/schema.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "ESNext.Disposable", "DOM", "DOM.Iterable"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "rewriteRelativeImportExtensions": true,
+    "types": ["node"],
+    "strict": true,
+    "allowUnusedLabels": false,
+    "allowUnreachableCode": false,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "noEmitOnError": true,
+    "declaration": false,
+    "noEmit": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnosticSeverity": {
+          "anyUnknownInErrorContext": "error",
+          "unsafeEffectTypeAssertion": "error",
+          "floatingEffect": "error",
+          "floatingEffectInVitest": "error",
+          "missingReturnYieldStar": "error",
+          "leakingRequirements": "error",
+          "returnEffectInGen": "error",
+          "runEffectInsideEffect": "error",
+          "unnecessaryEffectGen": "error",
+          "effectFnOpportunity": "error",
+          "catchUnfailableEffect": "error",
+          "unnecessaryFailYieldableError": "error",
+          "effectMapVoid": "error",
+          "effectSucceedWithVoid": "error",
+          "flatMapToMap": "error",
+          "effectMapFlatten": "error",
+          "allOfMapToForEach": "error",
+          "unnecessaryPipe": "error",
+          "unnecessaryPipeChain": "error",
+          "tryCatchInEffectGen": "error",
+          "unknownInEffectCatch": "error",
+          "globalErrorInEffectFailure": "error",
+          "globalErrorInEffectCatch": "error",
+          "layerMergeAllWithDependencies": "error",
+          "multipleEffectProvide": "error",
+          "lazyPromiseInEffectSync": "error",
+          "promiseInEffectSuccess": "error",
+          "effectDoNotation": "error",
+          "nestedEffectGenYield": "error",
+          "redundantMapError": "error",
+          "redundantOrDie": "error",
+          "flatMapIdentityToFlatten": "error",
+          "mapConstToAs": "error",
+          "mapMapErrorToMapBoth": "error",
+          "manualMetricTapToTrack": "error",
+          "failCauseToConstructor": "error",
+          "globalJson": "error",
+          "globalJsonInEffect": "error",
+          "typeUnionToSchemaUnion": "error",
+          "provideMergeAllToArray": "error",
+          "effectSucceedWithUndefined": "error",
+          "suspendFailToFailSync": "error",
+          "effectTryWithoutCatch": "error",
+          "mapSomeCatchNoSuchElement": "error",
+          "resultMatchToFromResult": "error",
+          "yieldInCallArgument": "error",
+          "matchBooleanToIsSuccess": "error",
+          "preferTypedSchemaDecoder": "error",
+          "unnecessaryTypeofType": "error",
+          "schemaStructWithTag": "error",
+          "schemaClassMissingBrand": "error",
+          "abortControllerInEffect": "error"
+        },
+        "overrides": [
+          {
+            "include": ["test/**/*.ts"],
+            "options": {
+              "diagnosticSeverity": {
+                "nodeBuiltinImport": "error",
+                "asyncFunction": "error",
+                "newPromise": "error",
+                "globalFetch": "error",
+                "globalFetchInEffect": "error",
+                "globalDate": "error",
+                "globalDateInEffect": "error",
+                "globalRandom": "error",
+                "globalRandomInEffect": "error",
+                "cryptoRandomUUID": "error",
+                "cryptoRandomUUIDInEffect": "error",
+                "globalTimers": "error",
+                "globalTimersInEffect": "error",
+                "globalConsole": "error",
+                "globalConsoleInEffect": "error",
+                "processEnv": "error",
+                "processEnvInEffect": "error",
+                "extendsNativeError": "error"
+              }
+            }
+          },
+          {
+            // The reviewer adapter, provider wiring, and Effect-backed tests use pinned unstable APIs.
+            "include": ["test/traits-review.test.ts", "tools/traits/cli.ts", "traits.ts"],
+            "options": {
+              "diagnosticSeverity": {
+                "unstableApiUsage": "off"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "include": ["test/**/*.ts", "tools/traits/**/*.ts", "traits.ts", "vitest.config.ts"]
+}

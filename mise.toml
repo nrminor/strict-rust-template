@@ -1,0 +1,77 @@
+[tools]
+node = "24.22.0"
+pnpm = "12.14.0"
+shellcheck = "0.11.0"
+shfmt = "3.15.0"
+rust = { version = "1.100.1", profile = "minimal", components = [
+  "clippy",
+  "rustfmt",
+  "rust-analyzer",
+  "rust-src",
+], mr_boxington = true }
+mr-boxington = "2.1.0"
+"aqua:nextest-rs/nextest/cargo-nextest" = "0.9.152"
+"github:deterministic-machines/deslop-please" = "0.2.0"
+"cargo:bacon" = "3.24.0"
+
+[env]
+MBX_SCHEDULER_TESTS = "1"
+RUSTDOCFLAGS = "-D warnings"
+
+# Reference source only; package dependencies are managed separately by pnpm.
+[bootstrap.repos]
+".agents/repos/effect" = { url = "https://github.com/Effect-TS/effect.git", ref = "effect@4.2.1", depth = 1, filter = "blob:none" }
+".agents/repos/effect-traits" = { url = "https://github.com/devinjameson/effect-traits.git", depth = 1, filter = "blob:none" }
+
+# Keep single commands and dependencies here. Put multi-command scripts in .mise/tasks/.
+[tasks]
+bootstrap = { description = "Install locked package dependencies", run = "pnpm install --frozen-lockfile" }
+"check:offline" = { description = "Verify Rust, TypeScript and shell tasks without model credentials", depends = [
+  "check:rust",
+  "check:typescript",
+  "check:shell",
+] }
+"check:shell" = { description = "Check Bash tasks", depends = ["lint:shell", "fmt:check:shell"] }
+"check:typescript" = { description = "Check the TypeScript review tools", run = "pnpm run check" }
+"check:fast" = { description = "Check Rust and TypeScript between edits", depends = "lint:rust", run = "pnpm run check:fast" }
+"review:traits" = { description = "Review changed source and tests with Traits (sends selected files to Cloudflare)", run = 'node_modules/.bin/varlock proxy run --session "${TRAITS_PROXY_SESSION:?Run mise run traits:proxy and set TRAITS_PROXY_SESSION in mise.local.toml}" --inject vars -- node tools/traits/cli.ts' }
+"review:credentials:account" = { description = "Store the Clef account ID in macOS Keychain using a prompt", run = "pnpm exec varlock keychain set CLOUDFLARE_ACCOUNT_ID --project strict-rust-template --profile local", interactive = true }
+"review:credentials:token" = { description = "Store the Clef token in macOS Keychain using a masked prompt", run = "pnpm exec varlock keychain set CLOUDFLARE_API_TOKEN --project strict-rust-template --profile local", interactive = true }
+"review:credentials:check" = { description = "Validate Clef credentials locally without inference", run = "pnpm exec varlock load --path tools/traits/ --agent" }
+"traits:credentials:key" = { description = "Store the Traits OpenAI key in macOS Keychain using a masked prompt", run = "pnpm exec varlock keychain set OPENAI_API_KEY --project strict-rust-template --profile local", interactive = true }
+"traits:proxy" = { description = "Authorize Clef and OpenAI via Keychain and keep the shared Traits proxy running", run = "node_modules/.bin/varlock proxy start --path tools/traits/.env.schema --path .env.schema", interactive = true }
+# Traits 0.5.16's bin runs an install before starting MCP. Use the bootstrapped server directly.
+"traits:mcp" = { description = "Serve Traits using the shared proxy", run = 'node_modules/.bin/varlock proxy run --session "${TRAITS_PROXY_SESSION:?Run mise run traits:proxy and set TRAITS_PROXY_SESSION in mise.local.toml}" --inject vars -- node node_modules/traits/dist/main.js mcp' }
+build = { description = "Build the Rust workspace", run = "cargo build --locked --workspace" }
+fmt = { description = "Format project files", depends = [
+  "fmt:rust",
+  "fmt:shell",
+], run = "pnpm run fmt" }
+"fmt:shell" = { description = "Format Bash tasks", run = "shfmt -i 2 -w .mise/tasks" }
+"fmt:check" = { description = "Check project formatting", depends = [
+  "fmt:check:rust",
+  "fmt:check:shell",
+], run = "pnpm run fmt:check" }
+"fmt:check:shell" = { description = "Check Bash formatting", run = "shfmt -i 2 -d .mise/tasks" }
+lint = { description = "Run Clippy, Oxlint and ShellCheck", depends = [
+  "lint:rust",
+  "lint:shell",
+], run = "pnpm run lint" }
+"lint:shell" = { description = "Lint Bash tasks", run = "find .mise/tasks -type f -name '*.sh' -exec shellcheck {} +" }
+typecheck = { description = "Check TypeScript and Effect diagnostics", run = "pnpm run typecheck" }
+test = { description = "Run Rust tests and doctests", run = "cargo test --locked --workspace" }
+"test:tooling" = { description = "Test the review tools", run = "pnpm run test" }
+"test:lint-rules" = { description = "Test the local Oxlint rules", run = "pnpm run test:lint-rules" }
+"test:watch" = { description = "Watch TypeScript tests", run = "pnpm run test:watch", interactive = true }
+knip = { description = "Check unused code and dependencies", run = "pnpm run knip" }
+"lint:rust" = { description = "Run Clippy across workspace targets", run = "cargo clippy --locked --workspace --all-targets --all-features -- -D warnings" }
+"fmt:rust" = { description = "Format Rust sources", run = "cargo fmt --all" }
+"fmt:check:rust" = { description = "Check Rust formatting", run = "cargo fmt --all -- --check" }
+
+"mbx:tui" = { description = "Inspect shared Rust build and scheduler activity", run = "mbx tui" }
+"check:compile" = { description = "Check every Rust target without linking", run = "cargo check --locked --workspace --all-targets --all-features" }
+"nextest" = { description = "Run Rust tests with all features", run = "cargo nextest run --locked --workspace --all-features" }
+"doc:rust" = { description = "Check Rust documentation with all features", run = "cargo doc --locked --workspace --no-deps --all-features" }
+"bacon:check" = { description = "Watch Rust compilation diagnostics", alias = "bc", interactive = true, run = "bacon check" }
+"bacon:build" = { description = "Rebuild Rust as sources change", alias = "bb", interactive = true, run = "bacon build" }
+"bacon:nextest" = { description = "Watch Rust tests in Nextest", alias = "bn", interactive = true, run = "bacon nextest" }
