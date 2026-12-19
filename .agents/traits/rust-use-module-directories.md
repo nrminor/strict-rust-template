@@ -3,13 +3,14 @@ name: rust-use-module-directories
 subject: >-
   Rust modules defined in their own source files.
 requirement: >-
-  Place each out-of-line module in a directory bearing its name with `mod.rs`
-  as the entry point. Use `parse/mod.rs` rather than `parse.rs`, including for
-  leaf modules. Never put `parse.rs` alongside a `parse/` directory.
+  Prefer `parse.rs` for a single-file module, even if it contains inline
+  modules. When a child needs a separate file, use `parse/mod.rs` with
+  children such as `parse/header.rs`. Never put `parse.rs` alongside `parse/`.
 applicability: >-
   Crate roots such as `lib.rs`, `main.rs`, build scripts, integration test
-  targets, examples and benchmarks are not child modules. Inline modules have
-  no separate source file.
+  targets, examples and benchmarks are not child modules. Keep integration
+  test helpers nested (e.g. `tests/support/mod.rs`) to avoid creating test
+  targets. A partial excerpt cannot establish that a module has no child files.
 purpose: >-
-  Keep one predictable location for a module as it gains children.
+  Keep single-file modules easy to find and group related files together.
 ---

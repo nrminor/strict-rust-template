@@ -26,7 +26,9 @@ Require deterministic checks, not the separate `traits-review` status. Reviewer 
 
 Prefer compiler and Clippy diagnostics over duplicating a mechanical rule in a prompt. Inherit workspace lints in each crate with `[lints]` and `workspace = true`. Diagnose exported signatures too, but get approval before breaking a public API. The four-parameter limit counts `self`; the three-level limit counts control flow, not enclosing modules, impls or function bodies.
 
-Use `name/mod.rs` for out-of-line modules, including leaves. Group domain types with the operations that enforce their invariants. Around 800–1,000 lines, look for distinct responsibilities rather than splitting by line count. Use modules, never structs or enums, to namespace free functions. A real domain type such as `report::Report` can have constructors and instance methods.
+Use `name.rs` for a single-file module. Move it to `name/mod.rs` when its first child needs a separate file. Inline modules don't count. Keep integration test helpers in subdirectories such as `tests/support/mod.rs` so Cargo doesn't discover them as test binaries.
+
+Group domain types with the operations that enforce their invariants. Around 800–1,000 lines, look for distinct responsibilities rather than splitting by line count. Use modules, never structs or enums, to namespace free functions. A real domain type such as `report::Report` can have constructors and instance methods.
 
 Prefer `core` when it supplies the same API. When logic needs no allocation, ask what still ties it to `std`. Keep portable logic separate from I/O. Consider a `#![no_std]` crate when a target, consumer or dependency constraint warrants one. The attribute applies to a crate, not a module; a `no_std` crate can still allocate through `alloc`.
 
