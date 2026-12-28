@@ -14,7 +14,7 @@ Use jj for version control, preserve `main` and published history, and prepare s
 
 Run `mise run check` for verification. `mise run check:traits-rust` builds and tests the isolated Rust reviewer. After building, use `mise run review:traits -- --dry-run` to preview the file selection and cost without sending source.
 
-Get explicit permission before `mise run review:traits`: it sends selected source to Cloudflare Clef. If the session is missing or stopped, ask the maintainer to start `mise run traits:proxy` in a trusted checkout and set `TRAITS_PROXY_SESSION` locally. Never fall back to direct Keychain access.
+Get explicit permission before `mise run review:traits`: it sends selected source to the configured decision provider. If the session is missing or stopped, ask the maintainer to start `mise run traits:proxy` in a trusted checkout and set `TRAITS_PROXY_SESSION` locally. Never fall back to direct Keychain access.
 
 Review Rust under `crates/` and the reviewer's own source and tests against `.agents/traits/rust-*.md`. Inspect each reported excerpt against the actual rule. Preserve the trusted base checkout and pinned PR blobs in CI.
 

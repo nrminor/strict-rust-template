@@ -38,7 +38,7 @@ mise run review:traits -- --dry-run
 
 The Rust reviewer applies the project's `.agents/traits/rust-*.md` rules to Rust files under `crates/` and to its own source and tests. It fails before sending a request if a selected file has no applicable rules. Manage MCP and rule derivation separately if needed.
 
-**`mise run review:traits` sends source to Cloudflare Clef and can incur charges.** `mise run check` never invokes it.
+**`mise run review:traits` sends source to the configured decision provider (Cloudflare Clef by default) and can incur charges.** `mise run check` never invokes it.
 
 The diff selects files, not lines. Local review compares the working tree with the common ancestor of `main` and `HEAD` and includes eligible untracked files. PR review compares the pinned head with its merge base. Both review whole files in excerpts of up to 200 lines. A new commit does not reset the comparison.
 
@@ -59,11 +59,21 @@ mise run review:traits
 
 Only attach trusted checkouts. Stop the proxy with Ctrl-C and update the untracked `mise.local.toml` after a restart. Missing or stopped sessions fail rather than starting a new one. The proxy substitutes the token only in the authorization header for the configured account's Clef POST.
 
-GitHub CI runs the offline checks without credentials. The separate **Traits review** workflow builds the reviewer from the trusted base before supplying credentials to a one-shot Varlock proxy. It reads proposed source as pinned Git blobs without checking out or executing the PR. Set the Actions variable `CLOUDFLARE_ACCOUNT_ID` and secret `CLOUDFLARE_API_TOKEN` in the generated repository. Templates do not copy these settings. Until configured, live review fails closed; offline CI still runs.
+### Change providers
 
-**Require the `check` CI job, not `traits-review`.** The reviewer exits `0` for no findings (including no eligible files), `1` for violations or inconclusive assessments, and `2` when it cannot complete the review. Both nonzero outcomes turn the separate PR status red. Inspect the log to distinguish findings from a failed review. GitHub does not copy branch rules to repositories created from a template.
+The CLI uses Clef as an example, not a requirement. Implement `rhema_decision::DecisionProvider` alongside `tools/traits-rs-experimental/src/clef.rs` and select it in `src/main.rs` inside that tool. Reuse `proxy.rs` for session validation and transport. For different request sizes use `Plan::with_limits` in both preview and live paths. Validate the final wire size in the adapter. The Rust reviewer does not need a generation model.
 
-Check the reported file and line range against the rule before changing code. A finding is advice, not proof of a defect.
+For a new decision provider, update `tools/traits-rs-experimental/.env.schema` and the adjacent `ci/.env.schema`, the Keychain tasks in `mise.toml` and the review step's credential names in `.github/workflows/traits-review.yml`. Restrict substitution to the exact provider route and authorization header.
+
+### Pull requests
+
+Require **check**, not **traits-review**. Verification needs no model credentials. A live review can send whole changed files to the provider. Both preview and review reject plans over 50 files, 512 KiB of source or 2,000 trait assessments before inference. Split oversized changes rather than treating partial coverage as success.
+
+1. To opt in with Clef, set Actions variables `TRAITS_REVIEW_ENABLED=true` and `CLOUDFLARE_ACCOUNT_ID`, plus a dedicated `CLOUDFLARE_API_TOKEN` Actions secret. Templates do not copy these settings. Without opt-in the job skips; missing credentials after opt-in are an error.
+2. From **Actions → Traits review → Run workflow**, select `main` and enter an open PR number targeting `main`. Check the source before authorizing a fork review. The workflow prepares the reviewer and rules from the trusted base, reads pinned Git blobs without executing PR code and runs `mise run review:traits:ci` with a fresh proxy.
+3. For automatic review, first [check the Actions event policy](https://gh.io/securely-using-pull_request_target) (public repositories block this trigger by default), then uncomment `pull_request_target` and its filters in the workflow. Keep the trusted checkout and same-repository guard. Draft and fork PRs remain manual; newer automatic runs cancel superseded ones.
+
+The PR head receives a `traits-review` status. Exit 0 means no findings or no eligible files. Exit 1 means violations or inconclusive assessments: inspect the cited lines against the rule. Exit 2 or a setup failure means review was incomplete; fix the error and rerun. Findings are advisory, not proof of a defect.
 
 ## License
 
