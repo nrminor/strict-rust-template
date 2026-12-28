@@ -47,7 +47,7 @@ impl Batch {
             .saturating_add(comma)
             .saturating_add(rule.bytes());
 
-        if bytes > limits.bytes || self.count() >= limits.questions {
+        if bytes > limits.bytes || self.count() >= usize::from(limits.questions) {
             return false;
         }
 

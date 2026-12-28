@@ -26,18 +26,40 @@ mod decisions;
 
 const MAX_IN_FLIGHT: usize = 4;
 
+type QuestionCount = u16;
+
+type RequestBytes = usize;
+
 /// Per-request constraints for the selected decision adapter.
 ///
 /// ```
 /// use traits_rs_experimental::BatchLimits;
-/// let limits = BatchLimits { questions: 8, bytes: 16_000 };
+/// let limits = BatchLimits::new(8, 16_000);
+/// assert!(limits.is_ok());
 /// ```
 #[derive(Clone, Copy, Debug)]
 pub struct BatchLimits {
-    /// Maximum questions per request.
-    pub questions: usize,
-    /// Maximum serialized request size before provider-specific framing.
-    pub bytes: usize,
+    questions: QuestionCount,
+    bytes: RequestBytes,
+}
+
+impl BatchLimits {
+    /// Bound question count and serialized bytes before provider framing.
+    ///
+    /// ```
+    /// use traits_rs_experimental::BatchLimits;
+    /// let invalid = BatchLimits::new(0, 16_000);
+    /// assert!(invalid.is_err());
+    /// ```
+    ///
+    /// # Errors
+    /// Both limits must be positive.
+    pub fn new(questions: QuestionCount, bytes: RequestBytes) -> Result<Self> {
+        ensure!(questions > 0, "expected a positive question limit");
+        ensure!(bytes > 0, "expected a positive request byte limit");
+
+        Ok(Self { questions, bytes })
+    }
 }
 
 /// The outcome of a successful invocation. Operational failures are errors.
@@ -145,15 +167,9 @@ impl Plan {
     /// Rejects invalid revisions, unsafe inputs, missing coverage and oversized questions.
     pub async fn load(dir: &Path, args: &[String]) -> Result<Self> {
         // Reserve 64 bytes for the reference adapter's wire framing.
-        Self::with_limits(
-            dir,
-            args,
-            BatchLimits {
-                questions: 16,
-                bytes: 24_000 - 64,
-            },
-        )
-        .await
+        let limits = BatchLimits::new(16, 24_000 - 64)?;
+
+        Self::with_limits(dir, args, limits).await
     }
 
     /// Prepare a snapshot with provider-specific request limits.
@@ -161,7 +177,7 @@ impl Plan {
     /// ```no_run
     /// use traits_rs_experimental::{BatchLimits, Plan};
     /// # async fn example() -> anyhow::Result<()> {
-    /// let limits = BatchLimits { questions: 8, bytes: 16_000 };
+    /// let limits = BatchLimits::new(8, 16_000)?;
     /// let plan = Plan::with_limits(std::path::Path::new("."), &[], limits).await?;
     /// # Ok(())
     /// # }
@@ -182,14 +198,16 @@ impl Plan {
         let catalog = catalog::Catalog::load(&root)?;
         let mut paths = Vec::with_capacity(sources.len());
         let mut batches = Vec::new();
-
         let mut assessments = 0_usize;
+
         for (path, text) in sources {
             let active = catalog.select(&path, &text)?;
+
             for batch in decisions::plan(&path, &text, &active, limits)? {
                 assessments = assessments.saturating_add(batch.count());
                 batches.push(batch);
             }
+
             ensure!(assessments <= 2_000, "review exceeds 2,000 assessments");
             paths.push(path);
         }

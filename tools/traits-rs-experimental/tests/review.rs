@@ -279,17 +279,21 @@ async fn custom_request_limits_and_total_source_budget_are_enforced() -> Result<
     let repo = fixture::repo()?;
     let root = repo.path();
     fixture::write(root, SOURCE, "fn example() {}")?;
-    let tiny = BatchLimits {
-        questions: 1,
-        bytes: 1,
-    };
-    ensure!(Plan::with_limits(root, &[], tiny).await.is_err());
-    fixture::write(root, SOURCE, &"x".repeat(524_289))?;
-    let error = Plan::load(root, &[])
-        .await
-        .err()
-        .context("expected size limit")?;
-    ensure!(error.to_string().contains("512 KiB"));
+    let tiny = BatchLimits::new(1, 1)?;
+
+    let rejected = Plan::with_limits(root, &[], tiny).await;
+    let error = rejected.err().context("expected a request limit error")?;
+    let message = error.to_string();
+    ensure!(message.contains("exceeds the request budget"));
+
+    let large = "x".repeat(524_289);
+    fixture::write(root, SOURCE, &large)?;
+
+    let rejected = Plan::load(root, &[]).await;
+    let error = rejected.err().context("expected a source limit error")?;
+    let message = error.to_string();
+    ensure!(message.contains("512 KiB"));
+
     Ok(())
 }
 
