@@ -5,6 +5,7 @@ use std::{env, process::ExitCode};
 use traits_rs_experimental::{Outcome, Plan};
 
 mod clef;
+
 mod proxy;
 
 #[tokio::main(flavor = "current_thread")]
