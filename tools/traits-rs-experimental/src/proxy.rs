@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, ensure};
-use core::{num::NonZeroU16, time::Duration};
-use reqwest::{Certificate, Proxy, redirect, retry};
+use core::time::Duration;
+use reqwest::{Certificate, redirect, retry};
 use std::{env, fs};
 
 pub fn verify_session() -> Result<()> {
@@ -20,13 +20,15 @@ pub fn verify_session() -> Result<()> {
         attached,
         "Varlock session mismatch; explicitly attach to the requested session"
     );
+
     Ok(())
 }
 
 pub fn client() -> Result<reqwest::Client> {
-    let proxy = loopback(&env::var("HTTPS_PROXY")?)?;
+    let endpoint = env::var("HTTPS_PROXY").context("missing Varlock HTTPS proxy")?;
+    let proxy = session::loopback(&endpoint)?;
     // Varlock provides the isolated session CA here; SSL_CERT_FILE also trusts public CAs.
-    let certificate_path = env::var("NODE_EXTRA_CA_CERTS")?;
+    let certificate_path = env::var("NODE_EXTRA_CA_CERTS").context("missing Varlock CA path")?;
     let pem = fs::read(certificate_path).context("reading Varlock session CA")?;
 
     let http = reqwest::Client::builder()
@@ -43,13 +45,19 @@ pub fn client() -> Result<reqwest::Client> {
     Ok(http)
 }
 
-fn loopback(url: &str) -> Result<Proxy> {
-    let port = url
-        .strip_prefix("http://127.0.0.1:")
-        .context("expected a loopback Varlock HTTPS proxy")?;
+mod session {
+    use anyhow::{Context, Result};
+    use core::num::NonZeroU16;
+    use reqwest::Proxy;
 
-    let port: NonZeroU16 = port.parse().context("invalid loopback proxy port")?;
-    let endpoint = format!("http://127.0.0.1:{port}");
+    pub(super) fn loopback(url: &str) -> Result<Proxy> {
+        let port = url
+            .strip_prefix("http://127.0.0.1:")
+            .context("expected a loopback Varlock HTTPS proxy")?;
 
-    Ok(Proxy::https(endpoint)?)
+        let port: NonZeroU16 = port.parse().context("invalid loopback proxy port")?;
+        let endpoint = format!("http://127.0.0.1:{port}");
+
+        Ok(Proxy::https(endpoint)?)
+    }
 }

@@ -1,5 +1,5 @@
 use crate::proxy;
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use async_trait::async_trait;
 use reqwest::header;
 use rhema_decision::{DecisionError, DecisionProvider, DecisionRequest, DecisionResponse};
@@ -19,10 +19,11 @@ pub struct Clef {
 impl Clef {
     pub fn from_session() -> Result<Self> {
         proxy::verify_session()?;
-        let account = env::var("CLOUDFLARE_ACCOUNT_ID")?;
+        let account = env::var("CLOUDFLARE_ACCOUNT_ID").context("missing Clef account ID")?;
         let valid_account = account.len() == 32 && account.bytes().all(|b| b.is_ascii_hexdigit());
         ensure!(valid_account, "invalid account ID");
-        let placeholder = env::var("CLOUDFLARE_API_TOKEN")?;
+        let placeholder =
+            env::var("CLOUDFLARE_API_TOKEN").context("missing Clef token placeholder")?;
         ensure!(
             placeholder.starts_with("vlk_placeholder_CLOUDFLARE_API_TOKEN_"),
             "expected a Varlock placeholder, not a credential"
