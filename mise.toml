@@ -32,6 +32,7 @@ check = { description = "Verify the workspace, Rust reviewer and shell tasks wit
 
 build = { description = "Build the Rust workspace", run = "cargo build --locked --workspace" }
 test = { description = "Run Rust workspace tests and doctests", run = "cargo test --locked --workspace" }
+"check:fast" = { description = "Check Rust targets without linking", depends = "check:compile" }
 "check:compile" = { description = "Check every Rust workspace target without linking", run = "cargo check --locked --workspace --all-targets --all-features" }
 nextest = { description = "Run workspace tests with all features", run = "cargo nextest run --locked --workspace --all-features" }
 "doc:rust" = { description = "Check Rust documentation with all features", run = "cargo doc --locked --workspace --no-deps --all-features" }

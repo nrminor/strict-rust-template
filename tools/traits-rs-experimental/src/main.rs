@@ -4,6 +4,7 @@ use anyhow::Result;
 use std::{env, process::ExitCode};
 use traits_rs_experimental::{Outcome, Plan};
 
+mod clef;
 mod proxy;
 
 #[tokio::main(flavor = "current_thread")]
@@ -21,7 +22,7 @@ async fn main() -> ExitCode {
 }
 
 mod cli {
-    use super::{ExitCode, Outcome, Plan, Result, env, proxy};
+    use super::{ExitCode, Outcome, Plan, Result, clef::Clef, env};
 
     pub async fn run(args: &[String]) -> Result<ExitCode> {
         let root = env::current_dir()?;
@@ -43,7 +44,7 @@ mod cli {
             _ => {},
         }
 
-        let client = tokio::task::spawn_blocking(proxy::Client::from_session).await??;
+        let client = tokio::task::spawn_blocking(Clef::from_session).await??;
         let plan = Plan::load(&root, args).await?;
 
         match plan.review(&client).await? {
