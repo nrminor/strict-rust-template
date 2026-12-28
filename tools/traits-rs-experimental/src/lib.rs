@@ -12,7 +12,7 @@
 //! }
 //! ```
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use core::fmt;
 use futures_util::{StreamExt, TryStreamExt, stream};
 use rhema_decision::DecisionProvider;
@@ -25,6 +25,20 @@ mod changes;
 mod decisions;
 
 const MAX_IN_FLIGHT: usize = 4;
+
+/// Per-request constraints for the selected decision adapter.
+///
+/// ```
+/// use traits_rs_experimental::BatchLimits;
+/// let limits = BatchLimits { questions: 8, bytes: 16_000 };
+/// ```
+#[derive(Clone, Copy, Debug)]
+pub struct BatchLimits {
+    /// Maximum questions per request.
+    pub questions: usize,
+    /// Maximum serialized request size before provider-specific framing.
+    pub bytes: usize,
+}
 
 /// The outcome of a successful invocation. Operational failures are errors.
 ///
@@ -130,22 +144,53 @@ impl Plan {
     /// # Errors
     /// Rejects invalid revisions, unsafe inputs, missing coverage and oversized questions.
     pub async fn load(dir: &Path, args: &[String]) -> Result<Self> {
+        // Reserve 64 bytes for the reference adapter's wire framing.
+        Self::with_limits(
+            dir,
+            args,
+            BatchLimits {
+                questions: 16,
+                bytes: 24_000 - 64,
+            },
+        )
+        .await
+    }
+
+    /// Prepare a snapshot with provider-specific request limits.
+    ///
+    /// ```no_run
+    /// use traits_rs_experimental::{BatchLimits, Plan};
+    /// # async fn example() -> anyhow::Result<()> {
+    /// let limits = BatchLimits { questions: 8, bytes: 16_000 };
+    /// let plan = Plan::with_limits(std::path::Path::new("."), &[], limits).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    /// Rejects invalid inputs and plans exceeding request or review budgets.
+    pub async fn with_limits(dir: &Path, args: &[String], limits: BatchLimits) -> Result<Self> {
         let dir = dir.to_owned();
         let args = args.to_owned();
 
-        tokio::task::spawn_blocking(move || Self::prepare(&dir, &args)).await?
+        tokio::task::spawn_blocking(move || Self::prepare(&dir, &args, limits)).await?
     }
 
-    fn prepare(dir: &Path, args: &[String]) -> Result<Self> {
+    fn prepare(dir: &Path, args: &[String], limits: BatchLimits) -> Result<Self> {
         let root = changes::root(dir)?;
         let sources = changes::load(&root, args)?;
         let catalog = catalog::Catalog::load(&root)?;
         let mut paths = Vec::with_capacity(sources.len());
         let mut batches = Vec::new();
 
+        let mut assessments = 0_usize;
         for (path, text) in sources {
             let active = catalog.select(&path, &text)?;
-            decisions::plan(&path, &text, &active, &mut batches)?;
+            for batch in decisions::plan(&path, &text, &active, limits)? {
+                assessments = assessments.saturating_add(batch.count());
+                batches.push(batch);
+            }
+            ensure!(assessments <= 2_000, "review exceeds 2,000 assessments");
             paths.push(path);
         }
 

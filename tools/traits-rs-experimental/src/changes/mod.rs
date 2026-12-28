@@ -114,6 +114,8 @@ pub fn root(dir: &Path) -> Result<std::path::PathBuf> {
 pub fn load(root: &Path, args: &[String]) -> Result<Vec<(SourcePath, SourceText)>> {
     let target = Target::parse(args)?;
     let names = target.names(root)?;
+    ensure!(names.len() <= 50, "review exceeds 50 files");
+    let mut bytes = 0_usize;
     let mut sources = Vec::with_capacity(names.len());
 
     for name in names {
@@ -121,6 +123,8 @@ pub fn load(root: &Path, args: &[String]) -> Result<Vec<(SourcePath, SourceText)
             .read(root, &name)
             .with_context(|| format!("reading {name:?}"))?;
 
+        bytes = bytes.saturating_add(text.len());
+        ensure!(bytes <= 512 * 1024, "review exceeds 512 KiB of source");
         sources.push((name, text));
     }
 

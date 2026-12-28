@@ -16,7 +16,7 @@ use std::{
     sync::Mutex,
 };
 use tempfile::TempDir;
-use traits_rs_experimental::{Outcome, Plan};
+use traits_rs_experimental::{BatchLimits, Outcome, Plan};
 
 const SOURCE: &str = "crates/sample/src/lib.rs";
 
@@ -271,6 +271,25 @@ async fn review_rejects_links_in_the_worktree_and_in_pinned_blobs() -> Result<()
     let pinned = Plan::load(root, &args).await;
     ensure!(pinned.is_err());
 
+    Ok(())
+}
+
+#[tokio::test]
+async fn custom_request_limits_and_total_source_budget_are_enforced() -> Result<()> {
+    let repo = fixture::repo()?;
+    let root = repo.path();
+    fixture::write(root, SOURCE, "fn example() {}")?;
+    let tiny = BatchLimits {
+        questions: 1,
+        bytes: 1,
+    };
+    ensure!(Plan::with_limits(root, &[], tiny).await.is_err());
+    fixture::write(root, SOURCE, &"x".repeat(524_289))?;
+    let error = Plan::load(root, &[])
+        .await
+        .err()
+        .context("expected size limit")?;
+    ensure!(error.to_string().contains("512 KiB"));
     Ok(())
 }
 
