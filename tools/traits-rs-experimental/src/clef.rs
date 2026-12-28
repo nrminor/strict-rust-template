@@ -1,63 +1,34 @@
+use crate::proxy;
 use anyhow::{Context, Result, ensure};
 use async_trait::async_trait;
-use core::time::Duration;
-use reqwest::{Certificate, Proxy, header, redirect, retry};
+use reqwest::header;
 use rhema_decision::{DecisionError, DecisionProvider, DecisionRequest, DecisionResponse};
 use rhema_decision_clef::{ClefModel, wire};
-use std::{env, fs};
+use std::env;
 
 type Endpoint = String;
 
 type Placeholder = String;
 
-pub struct Client {
+pub struct Clef {
     http: reqwest::Client,
     endpoint: Endpoint,
     placeholder: Placeholder,
 }
 
-impl Client {
+impl Clef {
     pub fn from_session() -> Result<Self> {
-        let requested = env::var("TRAITS_PROXY_SESSION")
-            .context("set TRAITS_PROXY_SESSION and run through the Varlock proxy")?;
-
-        let matches = ["__VARLOCK_PROXY_SESSION_ID", "__VARLOCK_PROXY_SESSION_UUID"]
-            .into_iter()
-            .flat_map(env::var)
-            .any(|id| id == requested);
-
-        let attached = !requested.trim().is_empty()
-            && matches
-            && env::var("__VARLOCK_PROXY_CHILD").as_deref() == Ok("1");
-
-        ensure!(
-            attached,
-            "Varlock session mismatch; explicitly attach to the requested session"
-        );
-        let account = env::var("CLOUDFLARE_ACCOUNT_ID")?;
+        proxy::verify_session()?;
+        let account = env::var("CLOUDFLARE_ACCOUNT_ID").context("missing Clef account ID")?;
         let valid_account = account.len() == 32 && account.bytes().all(|b| b.is_ascii_hexdigit());
         ensure!(valid_account, "invalid account ID");
-        let placeholder = env::var("CLOUDFLARE_API_TOKEN")?;
+        let placeholder =
+            env::var("CLOUDFLARE_API_TOKEN").context("missing Clef token placeholder")?;
         ensure!(
             placeholder.starts_with("vlk_placeholder_CLOUDFLARE_API_TOKEN_"),
             "expected a Varlock placeholder, not a credential"
         );
-        let proxy = session::loopback(&env::var("HTTPS_PROXY")?)?;
-        // Varlock provides the isolated session CA here; SSL_CERT_FILE also trusts public CAs.
-        let certificate_path = env::var("NODE_EXTRA_CA_CERTS")?;
-        let pem = fs::read(certificate_path).context("reading Varlock session CA")?;
-
-        let http = reqwest::Client::builder()
-            .https_only(true)
-            .no_proxy()
-            .proxy(proxy)
-            .tls_built_in_root_certs(false)
-            .add_root_certificate(Certificate::from_pem(&pem)?)
-            .redirect(redirect::Policy::none())
-            .retry(retry::never())
-            .timeout(Duration::from_secs(90))
-            .build()?;
-
+        let http = proxy::client()?;
         let path = wire::route_path(&account, ClefModel::Clef);
         let endpoint = format!("https://api.cloudflare.com/client/v4{path}");
 
@@ -70,7 +41,7 @@ impl Client {
 }
 
 #[async_trait]
-impl DecisionProvider for Client {
+impl DecisionProvider for Clef {
     #[inline]
     fn kind(&self) -> &'static str {
         "clef"
@@ -126,22 +97,10 @@ impl DecisionProvider for Client {
 }
 
 mod session {
-    use super::{Context, DecisionError, DecisionResponse, Proxy, Result};
-    use core::num::NonZeroU16;
+    use super::{DecisionError, DecisionResponse, Result};
     use rhema_decision::Answer;
     use serde::Deserialize;
     use std::collections::BTreeMap;
-
-    pub fn loopback(url: &str) -> Result<Proxy> {
-        let port = url
-            .strip_prefix("http://127.0.0.1:")
-            .context("expected a loopback Varlock HTTPS proxy")?;
-
-        let port: NonZeroU16 = port.parse().context("invalid loopback proxy port")?;
-        let endpoint = format!("http://127.0.0.1:{port}");
-
-        Ok(Proxy::https(endpoint)?)
-    }
 
     pub fn transport(error: reqwest::Error) -> DecisionError {
         if error.is_timeout() {

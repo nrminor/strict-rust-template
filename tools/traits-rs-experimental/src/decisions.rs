@@ -1,13 +1,8 @@
-use crate::catalog::Rule;
+use crate::{BatchLimits, catalog::Rule};
 use anyhow::{Context, Result, ensure};
 use rhema_decision::{Answer, DecisionProvider, DecisionRequest, DecisionResponse, Question};
 use serde_json::{Value, json};
 use std::sync::Arc;
-
-const MAX_QUESTIONS: usize = 16;
-
-// Reserve room for the adapter's model field within the 24,000-byte wire budget.
-const MAX_BYTES: usize = 24_000 - 64;
 
 const LINES: usize = 200;
 
@@ -44,7 +39,7 @@ impl Batch {
         self.rules.len()
     }
 
-    fn try_add(&mut self, rule: &Arc<Rule>) -> bool {
+    fn try_add(&mut self, rule: &Arc<Rule>, limits: BatchLimits) -> bool {
         let comma = usize::from(!self.rules.is_empty());
 
         let bytes = self
@@ -52,7 +47,7 @@ impl Batch {
             .saturating_add(comma)
             .saturating_add(rule.bytes());
 
-        if bytes > MAX_BYTES || self.count() == MAX_QUESTIONS {
+        if bytes > limits.bytes || self.count() >= usize::from(limits.questions) {
             return false;
         }
 
@@ -80,7 +75,13 @@ impl Batch {
     }
 }
 
-pub fn plan(path: &str, text: &str, active: &[&Arc<Rule>], batches: &mut Vec<Batch>) -> Result<()> {
+pub fn plan(
+    path: &str,
+    text: &str,
+    active: &[&Arc<Rule>],
+    limits: BatchLimits,
+) -> Result<Vec<Batch>> {
+    let mut batches = Vec::new();
     let lines: Vec<_> = text.split('\n').collect();
 
     for (index, chunk) in lines.chunks(LINES).enumerate() {
@@ -100,7 +101,7 @@ pub fn plan(path: &str, text: &str, active: &[&Arc<Rule>], batches: &mut Vec<Bat
         let mut batch = Batch::new(&location, &state)?;
 
         for rule in active {
-            if batch.try_add(rule) {
+            if batch.try_add(rule, limits) {
                 continue;
             }
 
@@ -112,7 +113,7 @@ pub fn plan(path: &str, text: &str, active: &[&Arc<Rule>], batches: &mut Vec<Bat
             batches.push(batch);
             batch = Batch::new(&location, &state)?;
             ensure!(
-                batch.try_add(rule),
+                batch.try_add(rule, limits),
                 "{location}: {} exceeds the request budget",
                 rule.name()
             );
@@ -121,7 +122,7 @@ pub fn plan(path: &str, text: &str, active: &[&Arc<Rule>], batches: &mut Vec<Bat
         batches.push(batch);
     }
 
-    Ok(())
+    Ok(batches)
 }
 
 mod validation {
